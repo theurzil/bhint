@@ -245,7 +245,7 @@ static int bhint_builtin(WORD_LIST *args)
             return 0;
         }
         if (!strcmp(command, "--version")) {
-            puts("bhint 0.1.0");
+            puts("bhint " BHINT_VERSION);
             return 0;
         }
         if (!strcmp(command, "--help")) {
