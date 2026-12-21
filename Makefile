@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 BASH_CFLAGS ?= $(shell pkg-config --cflags bash 2>/dev/null)
 PREFIX ?= /usr/local
 LIBDIR ?= $(PREFIX)/lib/bhint
-BHINT_VERSION = $(file <version.txt)
+BHINT_VERSION = $(file <VERSION)
 VERSION_FLAG = -DBHINT_VERSION='"$(BHINT_VERSION)"'
 WARNINGS = -Wall -Wextra -Wpedantic
 
@@ -13,11 +13,11 @@ endif
 
 all: bhint.so
 
-bhint.so: src/bhint.c version.txt
+bhint.so: src/bhint.c VERSION
 	@test -n "$(BASH_CFLAGS)" || { echo 'Bash development headers required. Set BASH_CFLAGS or install bash.pc.' >&2; exit 1; }
 	$(CC) $(CPPFLAGS) $(BASH_CFLAGS) $(VERSION_FLAG) $(CFLAGS) $(WARNINGS) -fPIC -shared $(LDFLAGS) -Wl,-z,nodelete -o $@ $<
 
-tests/match: tests/match.c src/bhint.c version.txt
+tests/match: tests/match.c src/bhint.c VERSION
 	$(CC) $(CPPFLAGS) $(BASH_CFLAGS) $(VERSION_FLAG) $(CFLAGS) $(WARNINGS) -ffunction-sections -fdata-sections $(LDFLAGS) -Wl,--gc-sections -o $@ $< -lreadline
 
 test: bhint.so tests/match
