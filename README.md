@@ -2,107 +2,106 @@
 
 Lightweight native inline autosuggestions for Bash, written in C. No daemon, no framework, just hints.
 
-bhint surfaces matches from the history already loaded by Bash. It runs as a
-loadable builtin inside the shell and lets GNU Readline handle editing and
-terminal layout.
+I got tired of retyping commands in Bash. Inline suggestions are useful every
+day, and I wanted them in the shell I already use. There is no need to switch
+to Zsh or learn a new shell for this one feature.
 
-## Build and install
+## Install
 
-The tested platform is Arch Linux x86-64 with Bash 5.3.20 and GNU Readline 8.3.
-Use Bash 5.3 with loadable builtins enabled, GNU Readline 8.3, and development
-headers matching the installed Bash and Readline. The build also needs a C
-compiler, a GNU-compatible ELF linker, GNU Make, and pkg-config. Python 3 is
-needed for the tests and PTY benchmark.
+From this checkout, run:
 
-Run `./install.sh` from the checkout. It installs
-`~/.local/lib/bhint/bhint.so` and offers to configure `~/.bashrc` when run
-interactively. Use `--configure` to opt in or `--no-configure` to skip the edit.
-Configuration changes are backed up beside `~/.bashrc`.
+```bash
+./install.sh
+```
 
-To load manually in an interactive session, run:
+The installer puts `bhint.so` in `~/.local/lib/bhint/` and offers to add a
+startup block to `~/.bashrc`. It backs up the file first. Open a new Bash
+terminal or run `source ~/.bashrc` to load it in your current Bash session.
+Use `./install.sh --no-configure` to skip the startup block.
+
+To load it manually:
 
 ```bash
 enable -f "$HOME/.local/lib/bhint/bhint.so" bhint
 bhint enable
 ```
 
-For system or package installation, use `make install PREFIX=/usr` and add
-`DESTDIR=/path/to/staging` when staging a package. `LIBDIR` overrides the
-library directory. `make uninstall` accepts the same path options. Set
-`BASH_CFLAGS` to the include and config flags for your Bash development headers
-if the package does not ship `bash.pc`.
-
 ## Use
 
-Start typing a command. bhint displays the suffix of the most recent eligible
-history entry that begins with the input. bhint skips empty input and entries
-equal to the input. Press Right at the end of the line to accept the displayed hint.
-Enter runs the input buffer. Ctrl+C clears the line.
+Start typing a command. **bhint searches your Bash history newest first.**
+If you ran `git status --short` after `git status --branch`, typing
+`git status` suggests ` --short`.
 
-`bhint enable` and `bhint disable` can be repeated in the same session.
-`bhint status` prints the current state. `bhint --help` and
-`bhint --version` show command information.
+- **Right Arrow** at the end of the line accepts the visible suggestion.
+- **Enter** runs only the text already in your command line.
+- **Ctrl+C** clears the line and the suggestion.
 
-Export `BHINT_COLOR` before enabling to change the hint color. The default
-is `2` for dim. For example, `export BHINT_COLOR='2;90'` uses dim bright
-black on compatible terminals. Use SGR numbers separated by semicolons.
-Disable and enable bhint again to apply a changed value.
+Suggestions use the history your Bash session already has in memory,
+including commands you run in that session. bhint keeps no separate history.
+It skips empty input, exact matches, and suffixes with control characters or
+line breaks.
 
-Run `./uninstall.sh` to remove the user-local library and marked configuration
-block. Backups are kept. In a running shell, `enable -d bhint` removes the
-builtin and restores its Readline hooks and bindings. The shared object stays
-mapped for the life of that shell so saved callback pointers remain safe.
+Use `bhint enable`, `bhint disable`, or `bhint status`. See `bhint --help` for
+usage and `bhint --version` for the version.
 
-## Compatibility and rendering
+Hints are dim by default. To change the color, put
+`export BHINT_COLOR='2;90'` before the bhint block in `~/.bashrc`.
+If bhint is already enabled, disable and enable it again after setting the
+variable.
 
-bhint supports the Emacs keymap. It wraps standard Right arrow bindings to
-`forward-char` and leaves custom bindings intact. History suffixes containing
-control characters, line breaks, or invalid multibyte text are skipped. Bash
-continuation prompts keep their normal editing behavior. History matching uses
-byte prefixes and the process locale validates suffix text.
+## Remove
 
-Bash's builtin loader resolves symbols from the running process. A probe
-verified this on the tested Bash build before the extension was implemented.
-Bash builds that hide the relevant Readline symbols may reject the module at
-load time. The build uses Bash and Readline headers and leaves Readline symbol
-resolution to the host.
+Run `./uninstall.sh` to remove the library and its startup block. Backups stay
+in place. Run `bhint disable` in any open Bash session where it is active.
 
-Readline exposes a redisplay hook, the input buffer and cursor positions,
-editing and binding functions, and a history list. It has no public API for a
-colored display-only suffix. bhint gives the existing renderer a temporary
-buffer and marks its suffix as a colored region for that call. It restores the
-real buffer before key dispatch and uses `rl_insert_text()` on acceptance.
-The renderer's private region colors and signal cleanup hook make this
-specific to Readline 8.3. A separate terminal renderer would need to duplicate
-Readline's cursor and wrapping logic. An upstream display-only suffix API
-could remove the private symbol dependency.
+## Requirements and limits
 
-Source and API references
-([Bash manual](https://www.gnu.org/software/bash/manual/bash.pdf),
-[GNU Bash 5.3 source archive](https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz),
-[Readline manual](https://tiswww.case.edu/php/chet/readline/readline.html),
-[GNU History manual](https://tiswww.case.edu/php/chet/readline/history.html)).
+Tested on Arch Linux with Bash 5.3.20 and GNU Readline 8.3. Building requires
+a C compiler, a GNU-compatible ELF linker, GNU Make, pkg-config, and headers
+that match your Bash and Readline. Bash must support loadable builtins and
+expose the Readline symbols bhint uses. Python 3 is needed for the tests.
 
-## Tests and contributing
+bhint supports Emacs editing mode and preserves custom Right Arrow bindings.
+It temporarily supplies the suggestion to Readline's renderer and restores
+the original line before processing input. Coloring and signal cleanup use
+private Readline 8.3 interfaces.
 
-Run `make test` for the C matcher tests, interactive Bash PTY tests, and
-installation checks. Use `make clean && make DEBUG=1 test` for UndefinedBehaviorSanitizer
-with a compiler that supports it. Keep changes focused, validate them with
-`make test`, and use Conventional Commits.
+<details>
+<summary>Build and packaging options</summary>
+
+- Run `make` to build `bhint.so`.
+- Set `BASH_CFLAGS` if your Bash development headers come without `bash.pc`.
+- Use `make install PREFIX=/usr` for a system install. Add
+  `DESTDIR=/path/to/staging` for packaging. `LIBDIR` overrides the library
+  directory. `make uninstall` takes the same options.
+- `enable -d bhint` removes the builtin from a running shell and restores its
+  hooks and bindings. The module stays mapped until that shell exits so saved
+  callback addresses stay valid.
+
+[Bash 5.3 source](https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz) ·
+[Readline manual](https://tiswww.case.edu/php/chet/readline/readline.html) ·
+[GNU History manual](https://tiswww.case.edu/php/chet/readline/history.html)
+
+</details>
+
+## Contribute
+
+Run `make test` before submitting a change and use Conventional Commits.
+Run `make clean && make DEBUG=1 test` for UndefinedBehaviorSanitizer.
 
 ## Benchmarks
 
-Run `./tests/match --benchmark` after `make test` to time the matcher directly.
-Run `python3 tests/benchmark.py /path/to/ble.sh` for the Linux PTY benchmark
-with an unpacked ble.sh v0.4.0-devel3 release. The benchmark creates isolated
-shell environments and gives each editor the same preloaded history. It
-forces ble.sh to load its history before the first prompt and checks its entry count.
+<details>
+<summary>Results and how to reproduce them</summary>
 
-Measured on Arch Linux with a Ryzen 7 PRO 4750U. Values are medians of three
-runs. Startup includes PTY launch and history setup. PSS is proportional set
-size before typing. Hit and miss are key-to-first-terminal-output latency,
-with a newest-entry match or a full-history miss. CPU time covers 200 paced
-keystrokes and includes reaped child processes. Its resolution was 10 ms.
+After `make test`, run `./tests/match --benchmark` for direct lookup timings
+or `python3 tests/benchmark.py /path/to/ble.sh` with ble.sh v0.4.0-devel3.
+
+Medians of three runs on an Arch Linux Ryzen 7 PRO 4750U. Each editor preloads
+the same history. Startup includes PTY launch and history setup. PSS is
+measured before typing. Hit and miss measure time to first terminal output.
+CPU time covers 200 paced keys, including reaped child processes, at 10 ms
+resolution.
 
 | History entries | Editor | Startup (ms) | PSS (KiB) | Hit (µs) | Miss (µs) | Typing CPU (ms) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
@@ -117,6 +116,8 @@ The direct matcher averaged 0.168 µs per newest-entry hit and 4.55 µs per miss
 at 1,000 entries. At 100,000 entries it averaged 0.107 µs per newest-entry hit
 and 1,010 µs per miss, over 5,000 lookups per case. A miss scans the full history.
 These measurements describe one host and the tested configurations.
+
+</details>
 
 ## License
 
