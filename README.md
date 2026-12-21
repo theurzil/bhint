@@ -89,6 +89,13 @@ private Readline 8.3 interfaces.
 Run `make test` before submitting a change and use Conventional Commits.
 Run `make clean && make DEBUG=1 test` for UndefinedBehaviorSanitizer.
 
+GitHub Actions builds and tests pushes and pull requests targeting `master`.
+After CI passes on `master`, Release Please proposes a version and changelog
+in a `chore: release` PR. Once that PR merges and passes CI, it creates the
+version tag and a GitHub source release. The workflow uses GitHub's built-in
+token. Enable **Allow GitHub Actions to create and approve pull requests**
+in the repository's Actions settings if GitHub blocks release PR creation.
+
 ## Benchmarks
 
 <details>

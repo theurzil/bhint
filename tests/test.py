@@ -118,6 +118,9 @@ class Interactive(unittest.TestCase):
 
     def test_lifecycle(self):
         self.setup_history("history -s 'echo suffix'")
+        version = (ROOT / "version.txt").read_bytes().strip()
+        self.assertIn(b"\rbhint " + version + b"\r\n",
+                      self.send(b"bhint --version\n"))
         self.assertIn(b"\renabled\r\n", self.send(b"bhint enable; bhint status\n"))
         self.assertIn(b"\rdisabled\r\n",
                       self.send(b"bhint disable; bhint disable; bhint status\n"))
