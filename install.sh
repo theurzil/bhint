@@ -60,6 +60,18 @@ else
     blocks=0
 fi
 
+tab=no
+if [[ $action == install ]]; then
+    if [[ -f $bashrc ]] &&
+       grep -Eiq '^[[:space:]]*bind[[:space:]].*(\\t|\\C-i|TAB)[^:]*:' "$bashrc"; then
+        printf 'Tab is already bound in ~/.bashrc. bhint will use Right Arrow.\n'
+    elif [[ $blocks == 0 && -t 0 ]]; then
+        printf 'Use Tab to accept bhint suggestions too? [y/N] '
+        read -r answer || answer=
+        [[ $answer != [yY] && $answer != [yY][eE][sS] ]] || tab=yes
+    fi
+fi
+
 if [[ $action == install && $blocks == 0 ]] ||
    [[ $action == uninstall && $blocks != 0 ]]; then
     temporary=$(mktemp -- "${bashrc}.bhint.XXXXXX")
@@ -78,6 +90,11 @@ if [[ $action == install && $blocks == 0 ]] ||
         cat >> "$temporary" <<'BLOCK'
 # >>> bhint >>>
 if [[ $- == *i* ]] && [[ -r "$HOME/.local/lib/bhint/bhint.so" ]]; then
+BLOCK
+        if [[ $tab == yes ]]; then
+            printf '    export BHINT_TAB=1\n' >> "$temporary"
+        fi
+        cat >> "$temporary" <<'BLOCK'
     enable -f "$HOME/.local/lib/bhint/bhint.so" bhint && bhint enable
 fi
 # <<< bhint <<<

@@ -15,7 +15,8 @@ From this checkout, run:
 ```
 
 The installer puts `bhint.so` in `~/.local/lib/bhint/` and offers to add a
-startup block to `~/.bashrc`. It backs up the file first. Open a new Bash
+startup block to `~/.bashrc`. It also offers optional Tab acceptance and reports
+any Tab binding it finds in `~/.bashrc`. It backs up the file first. Open a new Bash
 terminal or run `source ~/.bashrc` to load it in your current Bash session.
 Use `./install.sh --no-configure` to skip the startup block.
 
@@ -33,6 +34,8 @@ If you ran `git status --short` after `git status --branch`, typing
 `git status` suggests ` --short`.
 
 - **Right Arrow** at the end of the line accepts the visible suggestion.
+- **Tab** can accept hints if you opt in. Tab still completes normally when
+  there is no visible hint.
 - **Enter** runs only the text already in your command line.
 - **Ctrl+C** clears the line and the suggestion.
 
@@ -43,6 +46,9 @@ line breaks.
 
 Use `bhint enable`, `bhint disable`, or `bhint status`. See `bhint --help` for
 usage and `bhint --version` for the version.
+
+To enable Tab manually, set `export BHINT_TAB=1` before `bhint enable`.
+This works with Bash's standard Tab binding.
 
 Hints are dim by default. To change the color, put
 `export BHINT_COLOR='2;90'` before the bhint block in `~/.bashrc`.
@@ -61,7 +67,7 @@ a C compiler, a GNU-compatible ELF linker, GNU Make, pkg-config, and headers
 that match your Bash and Readline. Bash must support loadable builtins and
 expose the Readline symbols bhint uses. Python 3 is needed for the tests.
 
-bhint supports Emacs editing mode and preserves custom Right Arrow bindings.
+bhint supports Emacs editing mode and preserves custom Tab and Right Arrow bindings.
 It temporarily supplies the suggestion to Readline's renderer and restores
 the original line before processing input. Coloring and signal cleanup use
 private Readline 8.3 interfaces.

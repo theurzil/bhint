@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import pty
 import subprocess
 import tempfile
 import unittest
@@ -27,6 +28,7 @@ class Installation(unittest.TestCase):
             run("./install.sh", "--configure")
             configured = rc.read_bytes()
             self.assertTrue(configured.startswith(original))
+            self.assertNotIn(b"BHINT_TAB", configured)
             shell = subprocess.run(
                 ["bash", "--noprofile", "--rcfile", str(rc), "-ic", "bhint status"],
                 env=env, check=True, capture_output=True,
@@ -45,4 +47,36 @@ class Installation(unittest.TestCase):
             self.assertTrue(packaged.is_file())
             run("make", "uninstall", f"DESTDIR={home}", "PREFIX=/usr")
             self.assertFalse(packaged.exists())
+
+    def test_installer_offers_tab_on_a_terminal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, HOME=directory)
+            master, terminal = pty.openpty()
+            try:
+                with subprocess.Popen(
+                    ["./install.sh"], cwd=ROOT, env=env, stdin=terminal,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                ) as process:
+                    os.write(master, b"y\ny\n")
+                    output, error = process.communicate(timeout=10)
+                    self.assertEqual(process.returncode, 0, error)
+            finally:
+                os.close(master)
+                os.close(terminal)
+            self.assertIn(b"Use Tab to accept bhint suggestions too?", output)
+            self.assertIn(b"export BHINT_TAB=1", (Path(directory) / ".bashrc").read_bytes())
+
+    def test_installer_preserves_existing_tab_binding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            rc = Path(directory) / ".bashrc"
+            binding = rb"""bind '"\t": menu-complete'""" + b"\n"
+            rc.write_bytes(binding)
+            result = subprocess.run(
+                ["./install.sh", "--configure"], cwd=ROOT,
+                env=dict(os.environ, HOME=directory), check=True,
+                capture_output=True,
+            )
+            self.assertIn(b"Tab is already bound", result.stdout)
+            self.assertTrue(rc.read_bytes().startswith(binding))
+            self.assertNotIn(b"BHINT_TAB", rc.read_bytes())
 
