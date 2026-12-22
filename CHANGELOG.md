@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/theurzil/bhint/compare/v0.1.0...v0.2.0) (2026-12-22)
+
+
+### Features
+
+* offer optional Tab acceptance ([#4](https://github.com/theurzil/bhint/issues/4)) ([e3f19f0](https://github.com/theurzil/bhint/commit/e3f19f05b8fcdd21cfb5de3941f1d4f93231cd9a))
+
 ## 0.1.0 (2026-12-21)
 
 
