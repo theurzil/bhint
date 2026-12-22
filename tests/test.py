@@ -20,6 +20,7 @@ class Interactive(unittest.TestCase):
         environment = dict(os.environ, TERM="xterm", INPUTRC="/dev/null",
                            HISTFILE="/dev/null", PS1="P> ", PS2="C> ",
                            LC_ALL="C.UTF-8")
+        environment.pop("BHINT_TAB", None)
         if preload := environment.pop("BHINT_TEST_PRELOAD", ""):
             environment["LD_PRELOAD"] = preload
         self.pid, self.fd = pty.fork()
@@ -73,6 +74,30 @@ class Interactive(unittest.TestCase):
         self.send(RIGHT)
         self.assertIn(b"\rnewest\r\n", self.send(b"\n"))
 
+    def test_tab_is_off_by_default(self):
+        self.setup_history("history -s 'echo suffix'")
+        self.assertIn(DIM + b" suffix", self.send(b"echo"))
+        self.assertIn(b"src/", self.send(b"\x15ls sr\t"))
+        self.send(b"\x03")
+        self.assertIn(DIM + b" suffix", self.send(b"echo"))
+        self.send(b"\t")
+        self.assertNotIn(b"\rsuffix\r\n", self.send(b"\n"))
+
+    def test_tab_accepts_hint_and_preserves_repeated_completion(self):
+        self.send(b"export BHINT_TAB=1\n")
+        self.setup_history("history -s 'echo suffix'; complete -W 'alpha alpine' demo")
+        self.assertIn(DIM + b" suffix", self.send(b"echo"))
+        self.send(b"\t")
+        self.assertIn(b"\rsuffix\r\n", self.send(b"\n"))
+
+        self.send(b"demo alp")
+        self.assertNotIn(b"alpine", self.send(b"\t"))
+        self.assertIn(b"alpine", self.send(b"\t"))
+        self.send(b"\x03")
+
+        self.send(b"bhint disable\n")
+        self.assertIn(b"src/", self.send(b"ls sr\t"))
+
     def test_editing_and_cancel(self):
         self.setup_history("history -s 'echo suffix'")
         self.send(b"eccho")
@@ -115,6 +140,14 @@ class Interactive(unittest.TestCase):
         self.send(b"#")
         self.assertNotIn(b"command not found", self.send(b"\n"))
         self.assertIn(b"\\e[C", self.send(b"bhint disable; bind -q beginning-of-line\n"))
+
+    def test_custom_tab_is_preserved(self):
+        self.send(b"""export BHINT_TAB=1; bind '"\\C-i": beginning-of-line'\n""")
+        self.setup_history("history -s 'echo suffix'")
+        self.assertIn(DIM + b" suffix", self.send(b"echo"))
+        self.send(b"\t#")
+        self.assertNotIn(b"command not found", self.send(b"\n"))
+        self.assertIn(b"\\C-i", self.send(b"bhint disable; bind -q beginning-of-line\n"))
 
     def test_lifecycle(self):
         self.setup_history("history -s 'echo suffix'")

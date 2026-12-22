@@ -25,8 +25,7 @@ static bool hint_drawn;
 static bool hint_available;
 static char color[40];
 static Keymap emacs;
-static const char *const arrows[] = {"\033[C", "\033OC"};
-static int bound[sizeof arrows / sizeof *arrows];
+static bool tab_completed;
 
 static int printable(const char *text)
 {
@@ -157,17 +156,50 @@ static int read_key(FILE *stream)
     return key;
 }
 
-static int accept(int count, int key)
+static bool accept_hint(int count)
 {
-    if (enabled && hint_available && count == 1 && rl_point == rl_end && rl_end > 0) {
-        const char *suffix = find_suffix(rl_line_buffer, (size_t)rl_end);
-        if (suffix && strlen(suffix) < (size_t)(INT_MAX - rl_end)) {
-            rl_insert_text(suffix);
-            return 0;
-        }
-    }
-    return rl_forward_char(count, key);
+    if (!enabled || !hint_available || count != 1 || rl_point != rl_end || rl_end <= 0)
+        return false;
+
+    const char *suffix = find_suffix(rl_line_buffer, (size_t)rl_end);
+    if (!suffix || strlen(suffix) >= (size_t)(INT_MAX - rl_end))
+        return false;
+
+    return rl_insert_text(suffix) > 0;
 }
+
+static int accept_right(int count, int key)
+{
+    return accept_hint(count) ? 0 : rl_forward_char(count, key);
+}
+
+static int accept_tab(int count, int key)
+{
+    if (accept_hint(count)) {
+        tab_completed = false;
+        return 0;
+    }
+
+    /* Readline uses the previous command to detect repeated completion. */
+    rl_command_func_t *previous = rl_last_func;
+    if (previous == accept_tab && tab_completed)
+        rl_last_func = rl_complete;
+    int result = rl_complete(count, key);
+    rl_last_func = previous;
+    tab_completed = true;
+    return result;
+}
+
+static struct {
+    const char *sequence;
+    rl_command_func_t *original;
+    rl_command_func_t *wrapper;
+    bool bound;
+} bindings[] = {
+    {"\033[C", rl_forward_char, accept_right, false},
+    {"\033OC", rl_forward_char, accept_right, false},
+    {"\t", rl_complete, accept_tab, false},
+};
 
 static void disable(void)
 {
@@ -177,13 +209,16 @@ static void disable(void)
         rl_redisplay_function = rl_redisplay;
     if (rl_getc_function == read_key)
         rl_getc_function = rl_getc;
-    for (size_t index = 0; index < sizeof arrows / sizeof *arrows; index++) {
+    for (size_t index = 0; index < sizeof bindings / sizeof *bindings; index++) {
         int type;
-        if (bound[index] && rl_function_of_keyseq(arrows[index], emacs, &type) == accept &&
+        const char *sequence = bindings[index].sequence;
+        if (bindings[index].bound &&
+            rl_function_of_keyseq(sequence, emacs, &type) == bindings[index].wrapper &&
             type == ISFUNC)
-            rl_bind_keyseq_in_map(arrows[index], rl_forward_char, emacs);
-        bound[index] = 0;
+            rl_bind_keyseq_in_map(sequence, bindings[index].original, emacs);
+        bindings[index].bound = false;
     }
+    tab_completed = false;
     if (_rl_sigcleanup == clear_interrupted_hint)
         _rl_sigcleanup = NULL;
     enabled = false;
@@ -217,12 +252,17 @@ static int start(void)
     }
     snprintf(color, sizeof color, "\033[%sm", setting);
     emacs = rl_get_keymap_by_name("emacs-standard");
-    for (size_t index = 0; index < sizeof arrows / sizeof *arrows; index++) {
+    const char *tab_setting = getenv("BHINT_TAB");
+    bool use_tab = tab_setting && strcmp(tab_setting, "1") == 0;
+    for (size_t index = 0; index < sizeof bindings / sizeof *bindings; index++) {
+        if (bindings[index].wrapper == accept_tab && !use_tab)
+            continue;
         int type;
-        if (rl_function_of_keyseq(arrows[index], emacs, &type) == rl_forward_char &&
+        const char *sequence = bindings[index].sequence;
+        if (rl_function_of_keyseq(sequence, emacs, &type) == bindings[index].original &&
             type == ISFUNC &&
-            rl_bind_keyseq_in_map(arrows[index], accept, emacs) == 0)
-            bound[index] = 1;
+            rl_bind_keyseq_in_map(sequence, bindings[index].wrapper, emacs) == 0)
+            bindings[index].bound = true;
     }
     enabled = true;
     rl_redisplay_function = display;
